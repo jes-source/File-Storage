@@ -76,36 +76,34 @@
   </div>
 
   <script>
-    // Replace with your deployed Google Apps Script Web App URL
-    const SCRIPT_URL = "YOUR_DEPLOYED_APPS_SCRIPT_WEB_APP_URL";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxd3E5pWCIeELW15esA_yktGwTyowOMFm0qddDptqRCxMArCZ0gav9CyLH1s9NrUWCd/exec";
     let folderMap = {};
 
-    // Load existing Brand/Date folders on page load
+    // 1. Load existing Brand/Date folders on page load (GET request)
     async function loadExistingFolders() {
-     try {
-  const response = await fetch(SCRIPT_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "text/plain;charset=utf-8"
-    },
-    body: JSON.stringify(body)
-  });
-  const result = await response.json();
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "GET",
+          redirect: "follow"
+        });
+        const folders = await res.json();
+        const datalist = document.getElementById("existingFoldersList");
+        datalist.innerHTML = "";
+        folderMap = {};
 
-  if (result.status === "success") {
-    showStatus(`Uploaded successfully to: ${result.folderPath}`, "bg-green-100 text-green-800");
-    loadExistingFolders();
-  } else {
-    showStatus(`Error: ${result.message}`, "bg-red-100 text-red-800");
-  }
-} catch (err) {
-  console.error(err);
-  showStatus("Network error: " + err.message, "bg-red-100 text-red-800");
-}
+        folders.forEach(item => {
+          folderMap[item.label] = item.folderId;
+          const option = document.createElement("option");
+          option.value = item.label;
+          datalist.appendChild(option);
+        });
+      } catch (err) {
+        console.error("Failed to fetch existing folders:", err);
+      }
     }
 
-    // Convert file to Base64 and send to Apps Script
-    function uploadFile(fileInput, payloadData) {
+    // 2. Convert file to Base64 and send to Apps Script (POST request)
+    function uploadFile(fileInput, payloadData, formElement) {
       const file = fileInput.files[0];
       if (!file) return;
 
@@ -124,18 +122,24 @@
         try {
           const response = await fetch(SCRIPT_URL, {
             method: "POST",
+            redirect: "follow",
+            headers: {
+              "Content-Type": "text/plain;charset=utf-8"
+            },
             body: JSON.stringify(body)
           });
           const result = await response.json();
 
           if (result.status === "success") {
             showStatus(`Uploaded successfully to: ${result.folderPath}`, "bg-green-100 text-green-800");
+            formElement.reset();
             loadExistingFolders(); // Refresh dropdown list
           } else {
             showStatus(`Error: ${result.message}`, "bg-red-100 text-red-800");
           }
         } catch (err) {
-          showStatus("Network error while uploading.", "bg-red-100 text-red-800");
+          console.error(err);
+          showStatus("Network error: " + err.message, "bg-red-100 text-red-800");
         }
       };
       reader.readAsDataURL(file);
@@ -151,11 +155,15 @@
     // Handle Row 1 Submit (Create)
     document.getElementById("createForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      uploadFile(document.getElementById("newFile"), {
-        mode: "create",
-        date: document.getElementById("newDate").value,
-        brand: document.getElementById("newBrand").value
-      });
+      uploadFile(
+        document.getElementById("newFile"),
+        {
+          mode: "create",
+          date: document.getElementById("newDate").value,
+          brand: document.getElementById("newBrand").value
+        },
+        e.target
+      );
     });
 
     // Handle Row 2 Submit (Existing)
@@ -169,10 +177,14 @@
         return;
       }
 
-      uploadFile(document.getElementById("existingFile"), {
-        mode: "existing",
-        folderId: folderId
-      });
+      uploadFile(
+        document.getElementById("existingFile"),
+        {
+          mode: "existing",
+          folderId: folderId
+        },
+        e.target
+      );
     });
 
     loadExistingFolders();
