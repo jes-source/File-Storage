@@ -82,22 +82,26 @@
 
     // Load existing Brand/Date folders on page load
     async function loadExistingFolders() {
-      try {
-        const res = await fetch(SCRIPT_URL);
-        const folders = await res.json();
-        const datalist = document.getElementById("existingFoldersList");
-        datalist.innerHTML = "";
-        folderMap = {};
+     try {
+  const response = await fetch(SCRIPT_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8"
+    },
+    body: JSON.stringify(body)
+  });
+  const result = await response.json();
 
-        folders.forEach(item => {
-          folderMap[item.label] = item.folderId;
-          const option = document.createElement("option");
-          option.value = item.label;
-          datalist.appendChild(option);
-        });
-      } catch (err) {
-        console.error("Failed to fetch existing folders:", err);
-      }
+  if (result.status === "success") {
+    showStatus(`Uploaded successfully to: ${result.folderPath}`, "bg-green-100 text-green-800");
+    loadExistingFolders();
+  } else {
+    showStatus(`Error: ${result.message}`, "bg-red-100 text-red-800");
+  }
+} catch (err) {
+  console.error(err);
+  showStatus("Network error: " + err.message, "bg-red-100 text-red-800");
+}
     }
 
     // Convert file to Base64 and send to Apps Script
