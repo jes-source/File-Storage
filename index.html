@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drive File Organizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-6">
+
+  <div class="max-w-5xl w-full bg-white p-8 rounded-xl shadow-md space-y-10">
+    <div class="border-b pb-4">
+      <h1 class="text-2xl font-bold text-gray-800">Brand & Date Drive Uploader</h1>
+      <p class="text-sm text-gray-500">Files are automatically sorted into Brand / Date folders in Google Drive.</p>
+    </div>
+
+    <!-- ROW 1: CREATE FILE STORAGE -->
+    <form id="createForm" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+      <div class="md:col-span-3 font-bold text-gray-800 uppercase text-sm tracking-wide">
+        Create File Storage
+      </div>
+      
+      <div class="md:col-span-2">
+        <input type="date" id="newDate" required
+          class="w-full border-2 border-black px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+
+      <div class="md:col-span-3">
+        <input type="text" id="newBrand" placeholder="BRAND NAME" required
+          class="w-full border-2 border-black px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+
+      <div class="md:col-span-3">
+        <input type="file" id="newFile" required
+          class="w-full border-2 border-black px-2 py-1.5 text-xs file:mr-2 file:py-1 file:px-2 file:border-0 file:bg-gray-200 file:font-semibold">
+      </div>
+
+      <div class="md:col-span-1">
+        <button type="submit"
+          class="w-full bg-black text-white font-bold text-xs py-3 px-2 hover:bg-gray-800 transition">
+          UPLOAD
+        </button>
+      </div>
+    </form>
+
+    <hr class="border-gray-200">
+
+    <!-- ROW 2: EXISTING FILE STORAGE -->
+    <form id="existingForm" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+      <div class="md:col-span-3 font-bold text-gray-800 uppercase text-sm tracking-wide">
+        Existing File Storage<br>
+        <span class="text-xs font-normal text-gray-500">Search existing folders</span>
+      </div>
+
+      <div class="md:col-span-5">
+        <input list="existingFoldersList" id="existingSearch" placeholder="Type Brand or Date to search..." required
+          class="w-full border-2 border-black px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <datalist id="existingFoldersList"></datalist>
+      </div>
+
+      <div class="md:col-span-3">
+        <input type="file" id="existingFile" required
+          class="w-full border-2 border-black px-2 py-1.5 text-xs file:mr-2 file:py-1 file:px-2 file:border-0 file:bg-gray-200 file:font-semibold">
+      </div>
+
+      <div class="md:col-span-1">
+        <button type="submit"
+          class="w-full bg-black text-white font-bold text-xs py-3 px-2 hover:bg-gray-800 transition">
+          UPLOAD
+        </button>
+      </div>
+    </form>
+
+    <!-- STATUS BANNER -->
+    <div id="statusBox" class="hidden p-4 rounded text-sm font-medium"></div>
+  </div>
+
+  <script>
+    // Replace with your deployed Google Apps Script Web App URL
+    const SCRIPT_URL = "YOUR_DEPLOYED_APPS_SCRIPT_WEB_APP_URL";
+    let folderMap = {};
+
+    // Load existing Brand/Date folders on page load
+    async function loadExistingFolders() {
+      try {
+        const res = await fetch(SCRIPT_URL);
+        const folders = await res.json();
+        const datalist = document.getElementById("existingFoldersList");
+        datalist.innerHTML = "";
+        folderMap = {};
+
+        folders.forEach(item => {
+          folderMap[item.label] = item.folderId;
+          const option = document.createElement("option");
+          option.value = item.label;
+          datalist.appendChild(option);
+        });
+      } catch (err) {
+        console.error("Failed to fetch existing folders:", err);
+      }
+    }
+
+    // Convert file to Base64 and send to Apps Script
+    function uploadFile(fileInput, payloadData) {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      showStatus("Uploading to Google Drive...", "bg-blue-100 text-blue-800");
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        const base64Data = e.target.result.split(",")[1];
+        const body = {
+          ...payloadData,
+          fileName: file.name,
+          mimeType: file.type,
+          base64Data: base64Data
+        };
+
+        try {
+          const response = await fetch(SCRIPT_URL, {
+            method: "POST",
+            body: JSON.stringify(body)
+          });
+          const result = await response.json();
+
+          if (result.status === "success") {
+            showStatus(`Uploaded successfully to: ${result.folderPath}`, "bg-green-100 text-green-800");
+            loadExistingFolders(); // Refresh dropdown list
+          } else {
+            showStatus(`Error: ${result.message}`, "bg-red-100 text-red-800");
+          }
+        } catch (err) {
+          showStatus("Network error while uploading.", "bg-red-100 text-red-800");
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function showStatus(msg, classes) {
+      const box = document.getElementById("statusBox");
+      box.className = `p-4 rounded text-sm font-medium ${classes}`;
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    // Handle Row 1 Submit (Create)
+    document.getElementById("createForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      uploadFile(document.getElementById("newFile"), {
+        mode: "create",
+        date: document.getElementById("newDate").value,
+        brand: document.getElementById("newBrand").value
+      });
+    });
+
+    // Handle Row 2 Submit (Existing)
+    document.getElementById("existingForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const selectedLabel = document.getElementById("existingSearch").value;
+      const folderId = folderMap[selectedLabel];
+
+      if (!folderId) {
+        showStatus("Please select a valid existing Brand — Date from the list.", "bg-yellow-100 text-yellow-800");
+        return;
+      }
+
+      uploadFile(document.getElementById("existingFile"), {
+        mode: "existing",
+        folderId: folderId
+      });
+    });
+
+    loadExistingFolders();
+  </script>
+</body>
+</html>
